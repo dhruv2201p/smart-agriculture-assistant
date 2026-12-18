@@ -4,23 +4,23 @@
    ========================================================================== */
 
 :root {
-  /* Color Palette - Vibrant Agriculture Greens */
-  --primary: #15803d;         /* Green 700 - high contrast against white */
-  --primary-hover: #166534;   /* Green 800 */
-  --primary-active: #14532d;  /* Green 900 */
+  /* Color Palette - Fresh Lighter Agriculture Greens */
+  --primary: #16a34a;         /* Green 600 - bright, fresh green */
+  --primary-hover: #15803d;   /* Green 700 */
+  --primary-active: #166534;  /* Green 800 */
   --primary-subtle: #dcfce7;  /* Green 100 */
   --primary-subtle-border: #86efac; /* Green 300 */
   --primary-light: #f0fdf4;   /* Green 50 */
-  --primary-glow: rgba(21, 128, 61, 0.15);
+  --primary-glow: rgba(22, 163, 74, 0.16);
 
   /* Surface & Background */
-  --bg-app: #f8fafc;          /* Slate 50 */
+  --bg-app: #f3fbf5;          /* Soft mint-green background */
   --surface: #ffffff;
-  --surface-raised: #f1f5f9;   /* Slate 100 */
+  --surface-raised: #f0fdf4;   /* Green 50 */
   --surface-card: #ffffff;
-  --surface-hover: #f1f5f9;
-  --border-light: #e2e8f0;     /* Slate 200 */
-  --border-medium: #cbd5e1;    /* Slate 300 */
+  --surface-hover: #dcfce7;
+  --border-light: #d1fae5;     /* Emerald 100 */
+  --border-medium: #a7f3d0;    /* Emerald 200 */
 
   /* Text & Typography */
   --text-main: #0f172a;       /* Slate 900 */
