@@ -75,32 +75,39 @@ def preprocess_leaf_image(image_bytes: bytes) -> np.ndarray:
     return np.expand_dims(img_array, axis=0)  # Shape: (1, 224, 224, 3)
 
 
-def verify_crop_with_gemini(image_bytes: bytes, selected_crop: str) -> bool:
+def verify_crop_with_gemini(image_bytes: bytes, selected_crop: str):
     """
     Stage-1 Gatekeeper using Gemini Vision:
-    Checks whether the uploaded photo is actually a plant leaf and whether it
-    matches the crop selected in the dropdown.
-    Returns True if Gemini verified it (or rejected it via ValueError),
-    or False if Gemini is unavailable so we can fall back to TFLite gatekeeper.
+    1. Checks whether the uploaded photo is a plant leaf.
+    2. Checks whether it matches the crop selected in the dropdown.
+    3. Checks if the leaf clearly shows a disease NOT in our trained classes.
+
+    Returns (gemini_ran: bool, unseen_info: dict | None).
     """
     if not GEMINI_API_KEY or GEMINI_API_KEY == "your_gemini_api_key_here":
-        return False
+        return False, None
 
     try:
         from google import genai
         from google.genai import types
     except ImportError:
-        return False
+        return False, None
 
     crop_display = DISEASE_CROPS[selected_crop]["name"]
+    known_classes = ", ".join(DISEASE_CROPS[selected_crop]["labels"])
     prompt = (
         f"You are a strict plant-leaf image validator. The user selected '{crop_display}'.\n"
+        f"Our {crop_display} model only knows these classes: [{known_classes}].\n"
         "Inspect this image and reply ONLY with JSON:\n"
-        '{"is_leaf": true/false, "matches_crop": true/false, "detected_subject": "short label"}\n'
+        '{"is_leaf": true/false, "matches_crop": true/false, '
+        '"detected_subject": "short label", "unseen_disease": true/false, '
+        '"suspected_disease": "short disease name or empty"}\n'
         "Rules:\n"
         "- is_leaf is false if the image is not a plant/tree leaf (e.g. person, car, animal, blank).\n"
         f"- matches_crop is false if it is clearly a different plant than {crop_display}.\n"
-        "- If unsure between similar leaves, set matches_crop to true."
+        "- If unsure between similar leaves, set matches_crop to true.\n"
+        "- Set unseen_disease to true ONLY if the leaf clearly shows a specific disease "
+        "that is NOT in the known classes list above."
     )
 
     try:
@@ -123,6 +130,8 @@ def verify_crop_with_gemini(image_bytes: bytes, selected_crop: str) -> bool:
                     is_leaf = bool(data.get("is_leaf", True))
                     matches_crop = bool(data.get("matches_crop", True))
                     subject = str(data.get("detected_subject", "another object")).strip()
+                    unseen_disease = bool(data.get("unseen_disease", False))
+                    suspected = str(data.get("suspected_disease", "")).strip()
 
                     if not is_leaf:
                         raise ValueError(
@@ -134,7 +143,12 @@ def verify_crop_with_gemini(image_bytes: bytes, selected_crop: str) -> bool:
                             f"Wrong leaf image: This looks like {subject}, not {crop_display}. "
                             f"Please select the matching crop or upload a {crop_display} leaf photo."
                         )
-                    return True
+                    unseen_info = (
+                        {"suspected_disease": suspected}
+                        if unseen_disease
+                        else None
+                    )
+                    return True, unseen_info
             except ValueError:
                 raise
             except Exception:
@@ -144,7 +158,7 @@ def verify_crop_with_gemini(image_bytes: bytes, selected_crop: str) -> bool:
     except Exception as e:
         logger.warning(f"Gemini Vision gatekeeper skipped: {e}")
 
-    return False
+    return False, None
 
 
 def verify_crop_match(input_batch: np.ndarray, selected_crop: str) -> None:
@@ -192,7 +206,8 @@ def predict_disease(image_bytes: bytes, crop_key: str) -> Dict[str, Any]:
     input_batch = preprocess_leaf_image(image_bytes)
 
     # 2. Stage-1 Gatekeeper: Gemini Vision first, then TFLite gatekeeper fallback
-    if not verify_crop_with_gemini(image_bytes, crop_key):
+    gemini_ran, unseen_info = verify_crop_with_gemini(image_bytes, crop_key)
+    if not gemini_ran:
         verify_crop_match(input_batch, crop_key)
 
     # 3. Lazily load and cache the TFLite interpreter for this crop
@@ -222,7 +237,17 @@ def predict_disease(image_bytes: bytes, crop_key: str) -> Dict[str, Any]:
     best_fraction = float(probabilities[top_indices[0]])
     is_uncertain = best_fraction < CONFIDENCE_THRESHOLD
 
-    if is_uncertain:
+    if unseen_info is not None:
+        suspected = unseen_info.get("suspected_disease") or "an unlisted condition"
+        is_uncertain = True
+        is_healthy = False
+        disease_display = f"Unseen Disease ({suspected}) — not in trained classes"
+        status_message = (
+            f"This {DISEASE_CROPS[crop_key]['name']} leaf appears to show {suspected}, "
+            f"which is outside the {len(labels)} classes this model was trained on. "
+            "Please consult a local agronomist or ask the AI Chatbot."
+        )
+    elif is_uncertain:
         disease_display = "Uncertain - please upload a clearer leaf image"
         status_message = (
             f"Prediction confidence ({best_conf:.1f}%) is below the "
