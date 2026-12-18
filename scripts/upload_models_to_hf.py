@@ -38,22 +38,17 @@ def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-    # 1. Read Hugging Face token from environment (never hardcode secrets!)
-    hf_token = os.getenv("HF_TOKEN", "").strip()
-    if not hf_token:
-        print("[ERROR] HF_TOKEN environment variable is missing.")
-        print("Set it before running this script:")
-        print('  PowerShell: $env:HF_TOKEN="hf_..."')
-        print('  Bash:       export HF_TOKEN="hf_..."')
-        sys.exit(1)
-
-    # 2. Authenticate and resolve target repo ID
+    # 1. Read Hugging Face token from environment (or use cached local HF login if available)
+    hf_token = os.getenv("HF_TOKEN", "").strip() or None
     api = HfApi(token=hf_token)
     try:
         user_info = api.whoami()
         username = user_info["name"]
     except Exception as e:
         print(f"[ERROR] Hugging Face authentication failed: {e}")
+        print("Set HF_TOKEN before running this script:")
+        print('  PowerShell: $env:HF_TOKEN="hf_..."')
+        print('  Bash:       export HF_TOKEN="hf_..."')
         sys.exit(1)
 
     repo_id = os.getenv("HF_REPO_ID", "").strip() or f"{username}/smart-agriculture-models"
