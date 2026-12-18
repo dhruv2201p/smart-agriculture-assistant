@@ -175,14 +175,15 @@ Everything here comes directly from the project's actual code, notebooks, and tr
   - `apple`: `97.17%` / `96.76%` (5 classes, 1,148/246/247)
   - `orange`: `93.94%` / `94.95%` (4 classes, 842/149/99)
   - `maize`: `93.32%` / `94.12%` (4 classes, 2,931/628/629)
-  - `mango`: `92.94%` fine-tuned overall accuracy (6 classes)
+  - `mango`: `87.06%` baseline / `92.94%` fine-tuned overall accuracy (6 classes, 1,190/255/255)
   - `pigonpea`: `81.51%` (4 classes, 681/146/146)
   - `jute`: `84.06%` / `81.16%` (3 classes, 644/138/138)
   - `rice`: `59.82%` / `63.90%` (4 classes, 1,600/492/3,355)
   - `plant wild`: `54.98%` / `57.92%` (89 classes, 13,045/1,768/3,567)
 
-### TODOs to Fill From Your Local Logs / Deployment
-- `TODO`: Add your **Mango** exact train/val/test image counts and baseline accuracy from `disease_model.ipynb` cell outputs (not included in `disease_resnet50_summary.csv`).
+*(Total combined metadata across all 13 datasets: 112,380 images. On Mango, MobileNetV2 scored 82.35% baseline / 83.14% fine-tuned, EfficientNetB0 scored 82.35%, and ResNet50 scored 87.06% baseline / 92.94% fine-tuned.)*
+
+### TODOs to Fill After Deployment
 - `TODO`: Add your **live Vercel URL** and **Hugging Face `MODEL_REPO_URL`** to `README.md` after deploying.
 - `TODO`: Capture UI screenshots (`CropTab`, `DiseaseTab`, `ChatTab`) and link them in `README.md`.
 - `TODO`: Record your exact **deployed Vercel Python function size** from the Vercel build logs (`VERCEL_ANALYZE_BUILD_OUTPUT=1`) once deployed.
