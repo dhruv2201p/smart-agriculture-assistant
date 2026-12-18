@@ -96,7 +96,7 @@ Copy `.env.example` to `.env` (or `backend/.env`) for local runs, and configure 
 | Variable | Required | Purpose | Example |
 |---|---|---|---|
 | `GEMINI_API_KEY` | Yes (for chat) | Google AI Studio API key | `your_gemini_api_key_here` |
-| `MODEL_REPO_URL` | Yes (on Vercel) | Base URL of `*_resnet50.tflite` files on Hugging Face | `https://huggingface.co/<user>/smart-agriculture-models/resolve/main/disease` |
+| `MODEL_REPO_URL` | Yes (on Vercel) | Base URL of `*_resnet50.tflite` files on Hugging Face | `https://huggingface.co/DhruvKatharotiya/smart-agriculture-models/resolve/main/disease` |
 | `CORS_ORIGINS` | Optional | Comma-separated allowed origins (defaults to `*`) | `https://your-app.vercel.app` |
 | `DISEASE_CONFIDENCE_THRESHOLD` | Optional | Threshold below which diagnosis is marked uncertain | `0.60` |
 | `MAX_IMAGE_SIZE_BYTES` | Optional | Max upload bytes accepted by backend | `4500000` |
