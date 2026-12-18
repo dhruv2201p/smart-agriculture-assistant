@@ -2,7 +2,9 @@
 
 An end-to-end AI decision-support web application for farmers and agronomists. It combines tabular machine learning for crop recommendation, fine-tuned ResNet50 TFLite models for plant leaf disease detection, and a farming-focused Google Gemini chatbot—deployed together as a single Vercel project.
 
-- **Live Demo:** `TODO: add your deployed Vercel URL here`
+- **Live Demo:** https://smart-agriculture-assistant-sepia.vercel.app
+- **GitHub Repository:** https://github.com/dhruv2201p/smart-agriculture-assistant
+- **Model Weights (Hugging Face):** https://huggingface.co/DhruvKatharotiya/smart-agriculture-models
 - **Screenshots:** `TODO: add screenshots (Crop Tab, Disease Diagnosis, Chatbot) in docs/screenshots/`
 
 ---

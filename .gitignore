@@ -56,3 +56,6 @@ _local_archive/
 Thumbs.db
 desktop.ini
 *.log
+
+.vercel
+.env*

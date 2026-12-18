@@ -184,7 +184,7 @@ Everything here comes directly from the project's actual code, notebooks, and tr
 *(Total combined metadata across all 13 datasets: 112,380 images. On Mango, MobileNetV2 scored 82.35% baseline / 83.14% fine-tuned, EfficientNetB0 scored 82.35%, and ResNet50 scored 87.06% baseline / 92.94% fine-tuned.)*
 
 ### TODOs to Fill After Deployment
+- **Live Vercel URL (deployed & verified):** https://smart-agriculture-assistant-sepia.vercel.app
 - **Hugging Face `MODEL_REPO_URL` (uploaded & ready):** `https://huggingface.co/DhruvKatharotiya/smart-agriculture-models/resolve/main/disease`
-- `TODO`: Add your **live Vercel URL** to `README.md` after deploying.
 - `TODO`: Capture UI screenshots (`CropTab`, `DiseaseTab`, `ChatTab`) and link them in `README.md`.
-- `TODO`: Record your exact **deployed Vercel Python function size** from the Vercel build logs (`VERCEL_ANALYZE_BUILD_OUTPUT=1`) once deployed.
+- `TODO`: Record your exact **deployed Vercel Python function size** from the Vercel build logs (`VERCEL_ANALYZE_BUILD_OUTPUT=1`) if needed.
