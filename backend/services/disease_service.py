@@ -13,12 +13,17 @@ from PIL import Image
 from backend.config import (
     CONFIDENCE_THRESHOLD,
     DISEASE_CROPS,
+    GATEKEEPER_THRESHOLD,
     IMAGE_SIZE,
     MAX_IMAGE_SIZE_BYTES,
     MODEL_REPO_URL,
 )
 from backend.services.treatments import get_treatment_advisory
-from backend.utils.model_loader import get_cached_crops, get_tflite_interpreter
+from backend.utils.model_loader import (
+    get_cached_crops,
+    get_gatekeeper_interpreter,
+    get_tflite_interpreter,
+)
 
 
 def get_supported_crops() -> List[Dict[str, str]]:
@@ -65,6 +70,39 @@ def preprocess_leaf_image(image_bytes: bytes) -> np.ndarray:
     return np.expand_dims(img_array, axis=0)  # Shape: (1, 224, 224, 3)
 
 
+def verify_crop_match(input_batch: np.ndarray, selected_crop: str) -> None:
+    """
+    Stage-1 Gatekeeper check: if `crop_gatekeeper.tflite` is available and
+    confidently predicts a different crop (>= GATEKEEPER_THRESHOLD), reject
+    the mismatched upload with a clear error message.
+    """
+    if selected_crop == "plant_wild":
+        return
+
+    gatekeeper = get_gatekeeper_interpreter()
+    if gatekeeper is None:
+        return
+
+    in_det = gatekeeper.get_input_details()
+    out_det = gatekeeper.get_output_details()
+    gatekeeper.set_tensor(in_det[0]["index"], input_batch)
+    gatekeeper.invoke()
+    probs = gatekeeper.get_tensor(out_det[0]["index"])[0]
+
+    gatekeeper_labels = sorted(DISEASE_CROPS.keys())
+    best_idx = int(np.argmax(probs))
+    predicted_crop = gatekeeper_labels[best_idx]
+    confidence = float(probs[best_idx])
+
+    if predicted_crop != selected_crop and predicted_crop != "plant_wild" and confidence >= GATEKEEPER_THRESHOLD:
+        pred_name = DISEASE_CROPS[predicted_crop]["name"]
+        sel_name = DISEASE_CROPS[selected_crop]["name"]
+        raise ValueError(
+            f"Wrong leaf image: This looks like a {pred_name} leaf ({confidence * 100:.1f}% confidence), "
+            f"not {sel_name}. Please select {pred_name} or upload a {sel_name} leaf photo."
+        )
+
+
 def predict_disease(image_bytes: bytes, crop_key: str) -> Dict[str, Any]:
     """Run TFLite inference on a leaf image and return diagnosis + treatment."""
     crop_key = crop_key.lower().strip()
@@ -76,7 +114,10 @@ def predict_disease(image_bytes: bytes, crop_key: str) -> Dict[str, Any]:
     # 1. Preprocess image
     input_batch = preprocess_leaf_image(image_bytes)
 
-    # 2. Lazily load and cache the TFLite interpreter for this crop
+    # 2. Stage-1 Gatekeeper: verify the leaf matches the selected crop (if model is available)
+    verify_crop_match(input_batch, crop_key)
+
+    # 3. Lazily load and cache the TFLite interpreter for this crop
     interpreter = get_tflite_interpreter(crop_key)
     input_details = interpreter.get_input_details()
     output_details = interpreter.get_output_details()

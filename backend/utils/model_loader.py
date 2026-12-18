@@ -24,6 +24,7 @@ from typing import Any, Dict
 
 from backend.config import (
     DISEASE_CROPS,
+    GATEKEEPER_MODEL_FILE,
     LOCAL_DISEASE_MODELS_DIR,
     MODEL_REPO_URL,
     TMP_MODELS_DIR,
@@ -138,4 +139,46 @@ def get_tflite_interpreter(crop_key: str) -> Any:
 
 def get_cached_crops() -> list:
     """Return list of crop keys currently cached in memory."""
-    return list(_INTERPRETER_CACHE.keys())
+    return [k for k in _INTERPRETER_CACHE.keys() if k != "__gatekeeper__"]
+
+
+def get_gatekeeper_interpreter() -> Any:
+    """
+    Lazily load the optional Stage-1 Crop Gatekeeper TFLite model.
+    Returns None if `crop_gatekeeper.tflite` has not been trained/uploaded yet,
+    so the app continues working without breaking.
+    """
+    cache_key = "__gatekeeper__"
+    if cache_key in _INTERPRETER_CACHE:
+        return _INTERPRETER_CACHE[cache_key]
+
+    with _cache_lock:
+        if cache_key in _INTERPRETER_CACHE:
+            return _INTERPRETER_CACHE[cache_key]
+
+        local_path = os.path.join(LOCAL_DISEASE_MODELS_DIR, GATEKEEPER_MODEL_FILE)
+        tmp_path = os.path.join(TMP_MODELS_DIR, GATEKEEPER_MODEL_FILE)
+
+        model_path = None
+        if os.path.isfile(local_path) and os.path.getsize(local_path) > 1_000_000:
+            model_path = local_path
+        elif os.path.isfile(tmp_path) and os.path.getsize(tmp_path) > 1_000_000:
+            model_path = tmp_path
+        elif MODEL_REPO_URL:
+            try:
+                model_path = _download_tflite_model(GATEKEEPER_MODEL_FILE, tmp_path)
+            except Exception as e:
+                logger.info(f"Gatekeeper model not available ({e}); skipping Stage-1 check.")
+                _INTERPRETER_CACHE[cache_key] = None
+                return None
+
+        if not model_path:
+            _INTERPRETER_CACHE[cache_key] = None
+            return None
+
+        Interpreter = _get_interpreter_class()
+        interpreter = Interpreter(model_path=model_path)
+        interpreter.allocate_tensors()
+        _INTERPRETER_CACHE[cache_key] = interpreter
+        logger.info("Cached Stage-1 Crop Gatekeeper interpreter.")
+        return interpreter

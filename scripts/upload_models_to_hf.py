@@ -58,8 +58,11 @@ def main():
     # 3. Create model repository if it does not exist
     api.create_repo(repo_id=repo_id, repo_type="model", exist_ok=True, private=False)
 
-    # 4. Find all *_resnet50.tflite files (skip .keras training artifacts!)
+    # 4. Find all *_resnet50.tflite files + optional crop_gatekeeper.tflite
     tflite_files = sorted(glob.glob(os.path.join(DISEASE_MODELS_DIR, "*_resnet50.tflite")))
+    gatekeeper_path = os.path.join(DISEASE_MODELS_DIR, "crop_gatekeeper.tflite")
+    if os.path.isfile(gatekeeper_path):
+        tflite_files.append(gatekeeper_path)
     if not tflite_files:
         print(f"[ERROR] No *_resnet50.tflite files found in {DISEASE_MODELS_DIR}")
         sys.exit(1)

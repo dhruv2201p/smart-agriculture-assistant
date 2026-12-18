@@ -40,6 +40,10 @@ IMAGE_SIZE = (224, 224)
 CONFIDENCE_THRESHOLD = float(os.getenv("DISEASE_CONFIDENCE_THRESHOLD", "0.60"))
 MAX_IMAGE_SIZE_BYTES = int(os.getenv("MAX_IMAGE_SIZE_BYTES", str(4_500_000)))  # ~4.5 MB Vercel limit
 
+# Stage-1 Crop Gatekeeper (optional MobileNetV2 router model to catch wrong-crop uploads)
+GATEKEEPER_MODEL_FILE = "crop_gatekeeper.tflite"
+GATEKEEPER_THRESHOLD = float(os.getenv("GATEKEEPER_THRESHOLD", "0.70"))
+
 # StandardScaler parameters saved from crop_scaler.pkl (mean and std per feature).
 # Keeping these 7 pairs here avoids bundling scikit-learn + scipy (~168 MB) on Vercel.
 CROP_FEATURE_NAMES = ["N", "P", "K", "temperature", "humidity", "ph", "rainfall"]
