@@ -95,6 +95,17 @@ def main():
     df["CropKey"] = df["Dataset"].map(DATASET_TO_KEY)
     df = df.dropna(subset=["CropKey"]).copy()
     df["CropIdx"] = df["CropKey"].map(KEY_TO_IDX).astype(np.int32)
+
+    # Remap old absolute paths (e.g. OneDrive\...\data\plant\...) to this repo's ml/data/plant/
+    local_plant_dir = os.path.join(ROOT_DIR, "ml", "data", "plant")
+    def remap_path(old_path: str) -> str:
+        marker = os.sep + "data" + os.sep + "plant" + os.sep
+        if marker in old_path:
+            rel = old_path.split(marker, 1)[1]
+            return os.path.join(local_plant_dir, rel)
+        return old_path
+
+    df["Path"] = df["Path"].apply(remap_path)
     df = df[df["Path"].apply(os.path.isfile)].copy()
 
     train_df = sample_balanced(df, "train", MAX_TRAIN_PER_CROP)
