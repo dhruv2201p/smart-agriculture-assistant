@@ -5,16 +5,16 @@
 
 :root {
   /* Color Palette - Fresh Lighter Agriculture Greens */
-  --primary: #16a34a;         /* Green 600 - bright, fresh green */
-  --primary-hover: #15803d;   /* Green 700 */
-  --primary-active: #166534;  /* Green 800 */
+  --primary: #22c55e;         /* Green 500 - noticeably lighter, bright green */
+  --primary-hover: #16a34a;   /* Green 600 */
+  --primary-active: #15803d;  /* Green 700 */
   --primary-subtle: #dcfce7;  /* Green 100 */
   --primary-subtle-border: #86efac; /* Green 300 */
   --primary-light: #f0fdf4;   /* Green 50 */
-  --primary-glow: rgba(22, 163, 74, 0.16);
+  --primary-glow: rgba(34, 197, 94, 0.18);
 
   /* Surface & Background */
-  --bg-app: #f3fbf5;          /* Soft mint-green background */
+  --bg-app: #f7fef9;          /* Very light mint-green background */
   --surface: #ffffff;
   --surface-raised: #f0fdf4;   /* Green 50 */
   --surface-card: #ffffff;
