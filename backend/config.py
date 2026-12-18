@@ -18,7 +18,7 @@ load_dotenv()
 BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
 MODELS_DIR = os.path.join(BACKEND_DIR, "models")
 LOCAL_DISEASE_MODELS_DIR = os.path.join(MODELS_DIR, "disease")
-CROP_MODEL_PATH = os.path.join(MODELS_DIR, "crop_model.pkl")
+CROP_MODEL_PATH = os.path.join(MODELS_DIR, "crop_trees.npz")
 
 # Vercel's deployment filesystem is read-only, except /tmp.
 # tempfile.gettempdir() resolves to "/tmp" on Linux/Vercel and %TEMP% on Windows.

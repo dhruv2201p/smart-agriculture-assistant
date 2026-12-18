@@ -1,11 +1,16 @@
 """
 Crop Recommendation Service
 ===========================
-Loads the trained CatBoost classifier (`crop_model.pkl`) lazily on the first
-request and predicts the best crop from 7 soil & climate features.
+Predicts the optimal crop from 7 soil & weather readings using the trained
+CatBoost classifier's 1,000 oblivious decision trees exported to `crop_trees.npz`.
+
+Why `crop_trees.npz` instead of loading `crop_model.pkl` with `catboost`?
+Installing `catboost` on Vercel also pulls in `matplotlib`, `scipy`, `pandas`,
+`plotly`, and `graphviz`, pushing the Python serverless bundle to 703.70 MB
+(above Vercel's 500 MB limit). Exporting the trained symmetric trees into a
+1.95 MB compressed NumPy archive gives identical predictions using only NumPy.
 """
 
-import pickle
 import threading
 import numpy as np
 
@@ -16,22 +21,27 @@ from backend.config import (
 )
 
 _crop_lock = threading.Lock()
-_crop_model = None
+_crop_trees = None
 _MEAN_ARRAY = np.array(CROP_SCALER_MEAN, dtype=np.float64)
 _SCALE_ARRAY = np.array(CROP_SCALER_SCALE, dtype=np.float64)
 
 
-def _load_crop_model():
-    """Load the CatBoost model once and keep it cached in memory."""
-    global _crop_model
-    if _crop_model is not None:
-        return _crop_model
+def _load_crop_trees():
+    """Load the exported CatBoost tree arrays once and cache them in memory."""
+    global _crop_trees
+    if _crop_trees is not None:
+        return _crop_trees
 
     with _crop_lock:
-        if _crop_model is None:
-            with open(CROP_MODEL_PATH, "rb") as f:
-                _crop_model = pickle.load(f)
-    return _crop_model
+        if _crop_trees is None:
+            data = np.load(CROP_MODEL_PATH, allow_pickle=False)
+            _crop_trees = {
+                "feat_idx": data["feat_idx"],      # shape: (1000, 6)
+                "borders": data["borders"],        # shape: (1000, 6)
+                "leaf_vals": data["leaf_vals"],    # shape: (1000, 64, 22)
+                "classes": data["classes"],        # shape: (22,)
+            }
+    return _crop_trees
 
 
 def predict_crop(
@@ -44,27 +54,32 @@ def predict_crop(
     rainfall: float,
 ) -> dict:
     """
-    Scale the 7 soil/weather readings using the training StandardScaler values
-    and return the recommended crop name plus confidence percentage.
+    Scale the 7 soil/weather inputs with the training StandardScaler constants
+    and evaluate the 1,000 oblivious CatBoost trees to return crop + confidence.
     """
-    model = _load_crop_model()
+    trees = _load_crop_trees()
 
-    # Keep the exact feature order used during training: [N, P, K, temperature, humidity, ph, rainfall]
+    # Exact feature order from training: [N, P, K, temperature, humidity, ph, rainfall]
     raw_features = np.array(
-        [[nitrogen, phosphorus, potassium, temperature, humidity, ph, rainfall]],
+        [nitrogen, phosphorus, potassium, temperature, humidity, ph, rainfall],
         dtype=np.float64,
     )
+    scaled = ((raw_features - _MEAN_ARRAY) / _SCALE_ARRAY).astype(np.float32)
 
-    # StandardScaler formula: z = (x - mean) / std
-    scaled_features = (raw_features - _MEAN_ARRAY) / _SCALE_ARRAY
+    # Evaluate all 1,000 symmetric (depth-6) trees at once:
+    # Each split checks (scaled[feature] > border), forming a 6-bit leaf index (0..63).
+    bits = (scaled[trees["feat_idx"]] > trees["borders"]).astype(np.int32)
+    leaf_idx = (bits * (1 << np.arange(bits.shape[1]))).sum(axis=1)
 
-    prediction = model.predict(scaled_features)
-    crop_name = str(np.asarray(prediction).ravel()[0])
+    # Sum leaf logits across all trees, then apply numerically stable softmax
+    n_trees = trees["leaf_vals"].shape[0]
+    logits = trees["leaf_vals"][np.arange(n_trees), leaf_idx].sum(axis=0)
+    logits = logits - np.max(logits)
+    probabilities = np.exp(logits) / np.sum(np.exp(logits))
 
-    confidence = 0.0
-    if hasattr(model, "predict_proba"):
-        probabilities = model.predict_proba(scaled_features)
-        confidence = float(np.max(probabilities)) * 100.0
+    best_idx = int(np.argmax(probabilities))
+    crop_name = str(trees["classes"][best_idx])
+    confidence = float(probabilities[best_idx]) * 100.0
 
     return {
         "recommended_crop": crop_name,

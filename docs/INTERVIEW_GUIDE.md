@@ -31,7 +31,7 @@ Everything here comes directly from the project's actual code, notebooks, and tr
    - `services/`: Business logic (`crop_service.py`, `disease_service.py`, `chat_service.py`, `treatments.py`).
    - `utils/model_loader.py`: Lazy `.tflite` downloader + `/tmp/models` cache + in-memory interpreter dict.
 3. **External Model Storage**:
-   - Only `crop_model.pkl` (~11.3 MB) lives inside the repo.
+   - Only `crop_trees.npz` (`1.95 MB`, the exported CatBoost oblivious trees) lives inside the repo.
    - The 13 `*_resnet50.tflite` files (~23 MB each) live on Hugging Face and are fetched on demand.
 
 ---
@@ -80,7 +80,7 @@ Everything here comes directly from the project's actual code, notebooks, and tr
 ### Crop Recommendation (`backend/services/crop_service.py`)
 - Trained on `ml/data/Crop_recommendation.csv`: **2,200 rows**, **22 crops** (100 samples each), 7 features (`N, P, K, temperature, humidity, ph, rainfall`), 80/20 stratified split (1,760 train / 440 test).
 - **Why CatBoost:** In `crop_models.ipynb`, Baseline CatBoost reached **99.77%** test accuracy (`99.77%` weighted F1), beating Random Forest (`99.55%`), XGBoost (`99.09%`), LightGBM (`98.86%`), SVM (`98.41%`), Decision Tree (`97.95%`), KNN (`97.95%`), and Logistic Regression (`97.27%`).
-- **Runtime inference:** Loads `crop_model.pkl` lazily once, applies exact `StandardScaler` math `(x - mean) / scale` using the saved `mean_` and `scale_` arrays in `backend/config.py` (no `pandas` or `scikit-learn` needed at runtime), and returns `recommended_crop` + `confidence` from `predict_proba`.
+- **Runtime inference:** Loads `crop_trees.npz` (`1.95 MB`, exported from `crop_model.pkl`) lazily once, applies exact `StandardScaler` math `(x - mean) / scale` using the saved `mean_` and `scale_` arrays in `backend/config.py`, evaluates the 1,000 depth-6 symmetric trees in ~10 lines of NumPy (`max_prob_diff = 3.1e-6`, `0` mismatches vs `catboost`), and returns `recommended_crop` + `confidence`.
 
 ### Agriculture Chatbot (`backend/services/chat_service.py`)
 - Uses the `google-genai` SDK with a system prompt (`BASE_SYSTEM_PROMPT`) enforcing **agriculture-only** replies (politely refuses off-topic questions like coding or sports, keeps answers concise at temperature `0.3`).
@@ -94,9 +94,9 @@ Everything here comes directly from the project's actual code, notebooks, and tr
 1. **Preprocessing Mismatch Causing Wrong Predictions:**
    - *Problem:* Passing raw `[0, 255]` pixels or calling `ResNet50.preprocess_input()` manually in the backend gave wrong predictions.
    - *Root Cause & Fix:* Checking `disease_model.ipynb` (`build_resnet50`) showed that `layers.Rescaling(scale=255.0)` and `layers.Lambda(preprocess_input)` were saved **inside** the model graph, and the training pipeline (`disease_preprocessing.py`) fed images normalized to `[0.0, 1.0]` (`pixel / 255.0`). Keeping `RGB -> 224x224 BILINEAR -> / 255.0` fixed predictions (`Apple Healthy leaf` verified at `98.14%`).
-2. **Model & TensorFlow Size Limits:**
-   - *Problem:* 33 `.keras` files (~4.0 GB) + 13 `.tflite` files (~300 MB) + TensorFlow (>400 MB) could not fit in GitHub (100 MB/file) or Vercel Serverless.
-   - *Fix:* Used only `*_resnet50.tflite` (~23 MB each) hosted on Hugging Face, switched runtime to `ai-edge-litert`, and removed `pandas` and `scikit-learn` by storing the 7 `StandardScaler` numbers and class label lists in `backend/config.py`.
+2. **Vercel 500 MB `[LAMBDA_SIZE_EXCEEDED]` (703.70 MB) & TensorFlow Limits:**
+   - *Problem:* 33 `.keras` files (~4.0 GB) + TensorFlow (>400 MB) could not fit on Vercel, and even after switching to `ai-edge-litert`, `catboost` pulled in `matplotlib`, `scipy`, `pandas`, `plotly`, and `graphviz`, hitting **703.70 MB** (`> 500 MB` Vercel limit).
+   - *Fix:* Hosted the 13 `*_resnet50.tflite` files (~23 MB each) on Hugging Face, switched runtime to `ai-edge-litert`, stored class labels & `StandardScaler` constants in `backend/config.py`, and exported CatBoost's 1,000 depth-6 oblivious trees into a `1.95 MB` NumPy archive (`crop_trees.npz`) evaluated in pure NumPy. That removed `catboost`, `matplotlib`, `scipy`, `pandas`, `plotly`, `graphviz`, and `scikit-learn` completely!
 3. **Moving from Render to Vercel Serverless:**
    - *Problem:* Render's 512 MB RAM free tier had slow 45–60s spin-ups and required downloading ~210 MB `.keras` models + single-model eviction. Vercel has a read-only filesystem (except `/tmp`), a ~4.5 MB request payload limit, and a cold-start/timeout budget.
    - *Fix:* Combined frontend + backend into one Vercel project (`vercel.json` + `api/index.py`), added client-side `1024px` JPEG compression, cached downloaded `.tflite` files in `/tmp/models`, cached interpreters in a dict, and set `maxDuration: 60`.

@@ -30,7 +30,7 @@ frontend/.vite/
 backend/models/**
 !backend/models/
 !backend/models/.gitkeep
-!backend/models/crop_model.pkl
+!backend/models/crop_trees.npz
 !backend/models/disease/
 !backend/models/disease/.gitkeep
 

@@ -11,7 +11,7 @@ An end-to-end AI decision-support web application for farmers and agronomists. I
 
 | Module | What It Does | Model / Tech |
 |---|---|---|
-| **Crop Recommendation** | Takes 7 soil & weather inputs (`N`, `P`, `K`, `temperature`, `humidity`, `pH`, `rainfall`) and recommends the best crop out of 22 classes | CatBoost Classifier (`crop_model.pkl`) + training `StandardScaler` constants |
+| **Crop Recommendation** | Takes 7 soil & weather inputs (`N`, `P`, `K`, `temperature`, `humidity`, `pH`, `rainfall`) and recommends the best crop out of 22 classes | Trained CatBoost trees (`crop_trees.npz`, 1.95 MB) evaluated in NumPy + `StandardScaler` constants |
 | **Leaf Disease Diagnosis** | Classifies leaf photos across 13 crops with top-3 predictions, 60% uncertainty check, and organic/chemical/preventive advice | ResNet50 transfer-learning `.tflite` models via `ai-edge-litert` |
 | **Agriculture Chatbot** | Answers farming-only questions and automatically receives the user's latest crop or disease prediction as context | Google Gemini (`google-genai` SDK) |
 | **Client-Side Compression** | Resizes leaf photos to max `1024px` JPEG in the browser before upload so requests stay well under Vercel's `4.5 MB` payload limit | HTML5 Canvas API |
@@ -38,7 +38,7 @@ flowchart LR
 
 - **Frontend:** React 18, Vite 6, Lucide Icons, Vanilla CSS
 - **Backend:** FastAPI, Uvicorn, Pydantic, NumPy, Pillow
-- **ML Inference:** `ai-edge-litert` (LiteRT for `.tflite` ResNet50 models), `catboost` (`.pkl` crop classifier)
+- **ML Inference:** `ai-edge-litert` (LiteRT for `.tflite` ResNet50 models), NumPy (pure-NumPy CatBoost oblivious-tree inference)
 - **LLM Chatbot:** Google GenAI SDK (`google-genai`)
 - **Hosting:** Vercel (Frontend + Python Serverless API in one project), Hugging Face Hub (external `.tflite` model storage)
 
@@ -66,7 +66,7 @@ Smart_Agriculture_Assistant/
 │   ├── utils/
 │   │   └── model_loader.py       # Lazy .tflite download to /tmp/models + interpreter dict cache
 │   ├── models/
-│   │   ├── crop_model.pkl        # Trained CatBoost crop classifier (~11.3 MB)
+│   │   ├── crop_trees.npz        # Exported CatBoost oblivious trees (1.95 MB)
 │   │   └── disease/.gitkeep      # Local .keras/.tflite files live here locally (gitignored)
 │   ├── requirements.txt          # Lean runtime dependencies
 │   └── test_api_local.py         # Local FastAPI endpoint test suite
