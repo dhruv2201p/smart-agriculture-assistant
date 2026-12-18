@@ -14,9 +14,9 @@
   --primary-glow: rgba(34, 197, 94, 0.18);
 
   /* Surface & Background */
-  --bg-app: #f7fef9;          /* Very light mint-green background */
+  --bg-app: #dcfce7;          /* Bright light-green background (Green 100) */
   --surface: #ffffff;
-  --surface-raised: #f0fdf4;   /* Green 50 */
+  --surface-raised: #ecfdf5;   /* Soft green-tinted inner panels */
   --surface-card: #ffffff;
   --surface-hover: #dcfce7;
   --border-light: #d1fae5;     /* Emerald 100 */
