@@ -6,6 +6,8 @@ inference via the lazy model loader, and returns top-3 predictions with remedies
 """
 
 from io import BytesIO
+import json
+import logging
 from typing import Any, Dict, List
 import numpy as np
 from PIL import Image
@@ -14,6 +16,7 @@ from backend.config import (
     CONFIDENCE_THRESHOLD,
     DISEASE_CROPS,
     GATEKEEPER_THRESHOLD,
+    GEMINI_API_KEY,
     IMAGE_SIZE,
     MAX_IMAGE_SIZE_BYTES,
     MODEL_REPO_URL,
@@ -24,6 +27,8 @@ from backend.utils.model_loader import (
     get_gatekeeper_interpreter,
     get_tflite_interpreter,
 )
+
+logger = logging.getLogger("disease_service")
 
 
 def get_supported_crops() -> List[Dict[str, str]]:
@@ -70,6 +75,78 @@ def preprocess_leaf_image(image_bytes: bytes) -> np.ndarray:
     return np.expand_dims(img_array, axis=0)  # Shape: (1, 224, 224, 3)
 
 
+def verify_crop_with_gemini(image_bytes: bytes, selected_crop: str) -> bool:
+    """
+    Stage-1 Gatekeeper using Gemini Vision:
+    Checks whether the uploaded photo is actually a plant leaf and whether it
+    matches the crop selected in the dropdown.
+    Returns True if Gemini verified it (or rejected it via ValueError),
+    or False if Gemini is unavailable so we can fall back to TFLite gatekeeper.
+    """
+    if not GEMINI_API_KEY or GEMINI_API_KEY == "your_gemini_api_key_here":
+        return False
+
+    try:
+        from google import genai
+        from google.genai import types
+    except ImportError:
+        return False
+
+    crop_display = DISEASE_CROPS[selected_crop]["name"]
+    prompt = (
+        f"You are a strict plant-leaf image validator. The user selected '{crop_display}'.\n"
+        "Inspect this image and reply ONLY with JSON:\n"
+        '{"is_leaf": true/false, "matches_crop": true/false, "detected_subject": "short label"}\n'
+        "Rules:\n"
+        "- is_leaf is false if the image is not a plant/tree leaf (e.g. person, car, animal, blank).\n"
+        f"- matches_crop is false if it is clearly a different plant than {crop_display}.\n"
+        "- If unsure between similar leaves, set matches_crop to true."
+    )
+
+    try:
+        client = genai.Client(api_key=GEMINI_API_KEY)
+        for model_name in ("gemini-3.5-flash-lite", "gemini-flash-lite-latest"):
+            try:
+                resp = client.models.generate_content(
+                    model=model_name,
+                    contents=[
+                        types.Part.from_bytes(data=image_bytes, mime_type="image/jpeg"),
+                        prompt,
+                    ],
+                    config=types.GenerateContentConfig(
+                        temperature=0.0,
+                        response_mime_type="application/json",
+                    ),
+                )
+                if resp and resp.text:
+                    data = json.loads(resp.text.strip())
+                    is_leaf = bool(data.get("is_leaf", True))
+                    matches_crop = bool(data.get("matches_crop", True))
+                    subject = str(data.get("detected_subject", "another object")).strip()
+
+                    if not is_leaf:
+                        raise ValueError(
+                            f"Not a plant leaf: This image appears to be {subject}. "
+                            "Please upload a clear plant leaf photo."
+                        )
+                    if not matches_crop:
+                        raise ValueError(
+                            f"Wrong leaf image: This looks like {subject}, not {crop_display}. "
+                            f"Please select the matching crop or upload a {crop_display} leaf photo."
+                        )
+                    return True
+            except ValueError:
+                raise
+            except Exception:
+                continue
+    except ValueError:
+        raise
+    except Exception as e:
+        logger.warning(f"Gemini Vision gatekeeper skipped: {e}")
+
+    return False
+
+
 def verify_crop_match(input_batch: np.ndarray, selected_crop: str) -> None:
     """
     Stage-1 Gatekeeper check: if `crop_gatekeeper.tflite` is available and
@@ -114,8 +191,9 @@ def predict_disease(image_bytes: bytes, crop_key: str) -> Dict[str, Any]:
     # 1. Preprocess image
     input_batch = preprocess_leaf_image(image_bytes)
 
-    # 2. Stage-1 Gatekeeper: verify the leaf matches the selected crop (if model is available)
-    verify_crop_match(input_batch, crop_key)
+    # 2. Stage-1 Gatekeeper: Gemini Vision first, then TFLite gatekeeper fallback
+    if not verify_crop_with_gemini(image_bytes, crop_key):
+        verify_crop_match(input_batch, crop_key)
 
     # 3. Lazily load and cache the TFLite interpreter for this crop
     interpreter = get_tflite_interpreter(crop_key)
