@@ -1,0 +1,58 @@
+# Environment secrets (keep .env.example templates tracked)
+.env
+.env.*
+*.env
+!.env.example
+!backend/.env.example
+!frontend/.env.example
+
+# Python virtual environments and caches
+.venv/
+venv/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyd
+.pytest_cache/
+
+# Frontend dependencies and build artifacts
+node_modules/
+frontend/node_modules/
+frontend/dist/
+.vite/
+frontend/.vite/
+
+# Trained model weights (hosted externally on Hugging Face, never in Git)
+*.keras
+*.h5
+*.tflite
+backend/models/**
+!backend/models/
+!backend/models/.gitkeep
+!backend/models/crop_model.pkl
+!backend/models/disease/
+!backend/models/disease/.gitkeep
+
+# Datasets, notebooks, and large training logs
+datasets/
+data/
+ml/data/
+ml/notebooks/
+*.ipynb
+*.db
+.ipynb_checkpoints/
+catboost_info/
+ml/reports/results/disease_final_metadata.csv
+ml/reports/results/disease_metadata.csv
+
+# Local archive of pre-cleanup files
+_local_archive/
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log

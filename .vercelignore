@@ -1,0 +1,40 @@
+# Keep Vercel builds small and fast (single-project deployment)
+.git/
+_local_archive/
+.env
+.env.*
+backend/.env
+frontend/.env
+
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Frontend node_modules (Vercel runs npm install during build)
+node_modules/
+frontend/node_modules/
+frontend/dist/
+.vite/
+
+# Never deploy large deep learning weights, datasets, or notebooks
+*.keras
+*.h5
+*.tflite
+backend/models/**
+!backend/models/
+!backend/models/.gitkeep
+!backend/models/crop_model.pkl
+!backend/models/disease/
+!backend/models/disease/.gitkeep
+
+ml/
+datasets/
+notebooks/
+*.ipynb
+*.db
+scripts/
+docs/
+verify_sample_leaves.py
+app.py

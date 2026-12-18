@@ -1,0 +1,154 @@
+"""
+Plant Disease Detection Service
+===============================
+Preprocesses uploaded leaf images identically to training, runs TFLite ResNet50
+inference via the lazy model loader, and returns top-3 predictions with remedies.
+"""
+
+from io import BytesIO
+from typing import Any, Dict, List
+import numpy as np
+from PIL import Image
+
+from backend.config import (
+    CONFIDENCE_THRESHOLD,
+    DISEASE_CROPS,
+    IMAGE_SIZE,
+    MAX_IMAGE_SIZE_BYTES,
+    MODEL_REPO_URL,
+)
+from backend.services.treatments import get_treatment_advisory
+from backend.utils.model_loader import get_cached_crops, get_tflite_interpreter
+
+
+def get_supported_crops() -> List[Dict[str, str]]:
+    """Return all 13 supported crop keys and display names."""
+    return [{"key": key, "name": info["name"]} for key, info in DISEASE_CROPS.items()]
+
+
+def preprocess_leaf_image(image_bytes: bytes) -> np.ndarray:
+    """
+    Prepare an uploaded image so it matches the ResNet50 training pipeline:
+    1. Decode and verify the image bytes with Pillow.
+    2. Convert to 3-channel RGB (handles PNG alpha or grayscale images).
+    3. Resize to (224, 224) using bilinear interpolation.
+    4. Divide pixel values by 255.0 to get [0.0, 1.0] float32.
+
+    Why divide by 255.0 instead of calling ResNet50 `preprocess_input` here?
+    Because during training (`disease_model.ipynb`), we added `Rescaling(scale=255.0)`
+    and `ResNet50.preprocess_input` as layers INSIDE the saved model itself.
+    So the exported `.tflite` model expects [0.0, 1.0] inputs and applies ResNet50
+    preprocessing internally. Calling `preprocess_input` again would double-scale pixels!
+    """
+    if not image_bytes:
+        raise ValueError("Uploaded image file is empty.")
+
+    if len(image_bytes) > MAX_IMAGE_SIZE_BYTES:
+        size_mb = len(image_bytes) / (1024 * 1024)
+        max_mb = MAX_IMAGE_SIZE_BYTES / (1024 * 1024)
+        raise ValueError(f"Image size ({size_mb:.1f} MB) exceeds {max_mb:.1f} MB limit.")
+
+    try:
+        stream = BytesIO(image_bytes)
+        img = Image.open(stream)
+        img.verify()
+        stream.seek(0)
+        img = Image.open(stream)
+    except Exception:
+        raise ValueError("Invalid or corrupted image file. Please upload a JPG, PNG, or WEBP photo.")
+
+    if img.mode != "RGB":
+        img = img.convert("RGB")
+
+    img = img.resize(IMAGE_SIZE, Image.Resampling.BILINEAR)
+    img_array = np.asarray(img, dtype=np.float32) / 255.0
+    return np.expand_dims(img_array, axis=0)  # Shape: (1, 224, 224, 3)
+
+
+def predict_disease(image_bytes: bytes, crop_key: str) -> Dict[str, Any]:
+    """Run TFLite inference on a leaf image and return diagnosis + treatment."""
+    crop_key = crop_key.lower().strip()
+    if crop_key not in DISEASE_CROPS:
+        raise ValueError(
+            f"Unsupported crop '{crop_key}'. Supported crops: {list(DISEASE_CROPS.keys())}"
+        )
+
+    # 1. Preprocess image
+    input_batch = preprocess_leaf_image(image_bytes)
+
+    # 2. Lazily load and cache the TFLite interpreter for this crop
+    interpreter = get_tflite_interpreter(crop_key)
+    input_details = interpreter.get_input_details()
+    output_details = interpreter.get_output_details()
+
+    interpreter.set_tensor(input_details[0]["index"], input_batch)
+    interpreter.invoke()
+    probabilities = interpreter.get_tensor(output_details[0]["index"])[0]
+
+    # 3. Map probabilities to class names from config.py
+    labels = DISEASE_CROPS[crop_key]["labels"]
+    top_k = min(3, len(labels))
+    top_indices = np.argsort(probabilities)[::-1][:top_k]
+
+    top_predictions = [
+        {
+            "disease": labels[idx],
+            "confidence": round(float(probabilities[idx]) * 100.0, 2),
+        }
+        for idx in top_indices
+    ]
+
+    best_class = top_predictions[0]["disease"]
+    best_conf = top_predictions[0]["confidence"]
+    best_fraction = float(probabilities[top_indices[0]])
+    is_uncertain = best_fraction < CONFIDENCE_THRESHOLD
+
+    if is_uncertain:
+        disease_display = "Uncertain - please upload a clearer leaf image"
+        status_message = (
+            f"Prediction confidence ({best_conf:.1f}%) is below the "
+            f"{CONFIDENCE_THRESHOLD * 100:.0f}% threshold. Please upload a clearer leaf photo."
+        )
+        is_healthy = False
+    else:
+        disease_display = best_class
+        is_healthy = "healthy" in best_class.lower() or "fresh" in best_class.lower()
+        status_message = (
+            "Leaf appears healthy with no visible disease symptoms."
+            if is_healthy
+            else f"Pathology detected: {best_class} ({best_conf:.1f}% confidence)."
+        )
+
+    treatment = get_treatment_advisory(
+        crop_key=crop_key,
+        disease_name=best_class,
+        is_healthy=is_healthy,
+        is_uncertain=is_uncertain,
+    )
+
+    return {
+        "plant": DISEASE_CROPS[crop_key]["name"],
+        "crop_key": crop_key,
+        "disease": disease_display,
+        "raw_disease": best_class,
+        "confidence": best_conf,
+        "is_healthy": is_healthy,
+        "is_uncertain": is_uncertain,
+        "status_message": status_message,
+        "threshold": round(CONFIDENCE_THRESHOLD * 100.0, 1),
+        "top_predictions": top_predictions,
+        "treatment": treatment,
+    }
+
+
+def get_disease_health() -> Dict[str, Any]:
+    """Return status of the disease detection module without loading models."""
+    cached = get_cached_crops()
+    return {
+        "status": "ok",
+        "supported_crops_count": len(DISEASE_CROPS),
+        "cached_crops": cached,
+        "model_loaded": len(cached) > 0,
+        "confidence_threshold": CONFIDENCE_THRESHOLD,
+        "model_repo_configured": bool(MODEL_REPO_URL),
+    }
